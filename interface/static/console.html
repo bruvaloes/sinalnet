@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console do atacante · SinalNet</title>
+<style>
+  :root {
+    --bg: #161615; --painel: #232321; --painel-2: #2f2f2c; --borda: #3d3d39; --texto: #f1efe8; --texto-2: #b4b2a9; --texto-3: #888780;
+    --perigo: #e24b4a; --perigo-bg: #4f1717; --perigo-txt: #f7c1c1;
+    --alerta: #ef9f27; --alerta-bg: #4a2d06; --alerta-txt: #fac775;
+    --ok: #1d9e75; --ok-bg: #0b3d30; --ok-txt: #9fe1cb;
+    --fonte: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font-family: var(--fonte); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid var(--borda); }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .sub { color: var(--texto-2); font-size: 12px; }
+  .pilula { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: var(--painel-2); color: var(--texto-2); }
+  .pilula.ok { background: var(--ok-bg); color: var(--ok-txt); }
+  .pilula.perigo { background: var(--perigo-bg); color: var(--perigo-txt); }
+  .ponto { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 16px; padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 12px; padding: 14px; }
+  .titulo { font-size: 12px; color: var(--texto-2); margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+  .coluna { display: grid; gap: 16px; align-content: start; }
+  .feed { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+  .feed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .feed .guia { position: absolute; border: 2px dashed var(--alerta); border-radius: 4px; display: none; }
+  .feed .guia span { position: absolute; bottom: 100%; left: -2px; font-size: 11px; color: var(--alerta); white-space: nowrap; padding-bottom: 3px; }
+  .feed .vazio { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--texto-3); padding: 24px; line-height: 1.6; }
+  .feed .carimbo { position: absolute; left: 8px; bottom: 8px; font-size: 11px; font-family: var(--mono); background: rgba(0,0,0,.6); color: #fff; padding: 2px 8px; border-radius: 999px; }
+  .kill { display: flex; gap: 4px; }
+  .kill div { flex: 1; text-align: center; font-size: 12px; padding: 7px 4px; border-radius: 6px; background: var(--painel-2); color: var(--texto-3); }
+  .kill .feito { color: var(--texto-2); background: #383835; }
+  .kill .ativo { background: var(--perigo-bg); color: var(--perigo-txt); }
+  .recortes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+  .recortes img { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; background: var(--painel-2); display: block; }
+  .recortes p { margin: 4px 0 0; font-size: 12px; }
+  .recortes .legenda { color: var(--texto-2); margin: 0 0 4px; }
+  .vitima-ve { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--painel-2); margin-top: 10px; }
+  .vitima-ve .grande { font-size: 18px; font-weight: 600; }
+  .sev { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--painel); color: var(--texto-2); }
+  .sev.crítica, .sev.alta { background: var(--perigo-bg); color: var(--perigo-txt); }
+  .sev.média { background: var(--alerta-bg); color: var(--alerta-txt); }
+  .metricas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .metrica { background: var(--painel-2); border-radius: 8px; padding: 8px 10px; }
+  .metrica .k { font-size: 11px; color: var(--texto-2); margin: 0; }
+  .metrica .v { font-size: 17px; font-weight: 600; margin: 2px 0 0; }
+  .barra { height: 4px; background: var(--painel); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .barra div { height: 4px; width: 0; border-radius: 2px; background: var(--ok); transition: width .2s; }
+  .campo { display: grid; gap: 6px; margin-bottom: 12px; }
+  .campo label { font-size: 12px; color: var(--texto-2); display: flex; justify-content: space-between; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, select { font: inherit; color: var(--texto); background: var(--painel-2); border: 1px solid var(--borda); border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+  button:hover { border-color: #5f5e5a; }
+  .chip.sel, .perfil.sel { border-color: var(--perigo); background: var(--perigo-bg); color: var(--perigo-txt); }
+  select { width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--perigo); }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  #injetar { flex: 1 1 100%; padding: 12px; font-size: 15px; font-weight: 600; background: var(--perigo); border-color: var(--perigo); color: #fff; }
+  #injetar.ligado { background: var(--painel-2); border-color: var(--borda); color: var(--texto); }
+  #revelar.ligado { border-color: var(--alerta); color: var(--alerta-txt); background: var(--alerta-bg); }
+  .log { background: #0f0f0e; border-radius: 8px; padding: 8px 10px; height: 132px; overflow: hidden; font-family: var(--mono); font-size: 12px; color: var(--texto-2); line-height: 1.55; }
+  .log .ataque { color: #f09595; }
+  .log .falha { color: var(--alerta-txt); }
+  .log .info { color: var(--ok-txt); }
+  kbd { font-family: var(--mono); font-size: 11px; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 4px; padding: 0 4px; }
+  .aviso { padding: 10px 14px; margin: 16px 20px 0; border-radius: 8px; background: var(--perigo-bg); color: var(--perigo-txt); display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Console do atacante</h1>
+  <span class="pilula" id="vitima-status"><span class="ponto"></span><span id="vitima-texto">Vítima desconectada</span></span>
+  <span class="sub" id="endereco-vitima"></span>
+  <span class="sub" style="margin-left:auto"><kbd>espaço</kbd> injetar · <kbd>1</kbd>–<kbd>4</kbd> alvo · <kbd>R</kbd> revelar · <kbd>C</kbd> capturar</span>
+</header>
+<div class="aviso" id="aviso"></div>
+
+<main>
+  <div class="coluna">
+    <section class="cartao">
+      <p class="titulo"><span>Câmera da vítima (interceptada)</span><span id="taxa-feed"></span></p>
+      <div class="feed" id="feed">
+        <img id="previa" alt="Transmissão da câmera da vítima">
+        <div class="guia" id="guia"><span>região enviada ao modelo</span></div>
+        <div class="vazio" id="feed-vazio">Aguardando a vítima abrir o assistente de direção no celular</div>
+        <span class="carimbo" id="carimbo" hidden></span>
+      </div>
+    </section>
+    <section class="cartao">
+      <p class="titulo"><span>Kill chain</span></p>
+      <div class="kill" id="kill"></div>
+    </section>
+    <section class="cartao">
+      <p class="titulo"><span>Métricas do ataque</span><span>últimos 30 frames atacados</span></p>
+      <div class="metricas">
+        <div class="metrica"><p class="k">Furtividade</p><p class="v" id="m-furtividade">–</p><div class="barra"><div id="m-furtividade-barra"></div></div></div>
+        <div class="metrica"><p class="k">Taxa de sucesso</p><p class="v" id="m-sucesso">–</p></div>
+        <div class="metrica"><p class="k">Latência do payload</p><p class="v" id="m-latencia">–</p></div>
+        <div class="metrica"><p class="k">Vítima percebeu?</p><p class="v" id="m-percebeu">–</p></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="coluna">
+    <section class="cartao">
+      <p class="titulo"><span>Frame enviado ao modelo (48×48)</span></p>
+      <div class="recortes">
+        <div><p class="legenda">Original</p><img id="r-orig" alt="Recorte original"><p id="r-orig-nome">–</p></div>
+        <div><p class="legenda">Adulterado</p><img id="r-adv" alt="Recorte adulterado"><p id="r-adv-nome">–</p></div>
+        <div><p class="legenda">Ruído injetado</p><img id="r-ruido" alt="Ruído ampliado"><p id="r-psnr" class="sub">–</p></div>
+      </div>
+      <div class="vitima-ve">
+        <span class="sub">A vítima está vendo</span><span class="sev" id="severidade">–</span>
+        <span class="grande" id="vitima-placa">–</span><span></span>
+        <span class="sub" id="vitima-acao" style="grid-column: 1 / -1">–</span>
+      </div>
+    </section>
+
+    <section class="cartao">
+      <div class="campo">
+        <label>Classificação alvo</label>
+        <div class="chips" id="atalhos"></div>
+        <select id="alvo" aria-label="Classificação alvo"></select>
+      </div>
+      <div class="campo">
+        <label>Perfil do ataque <span id="eps-valor"></span></label>
+        <div class="chips" id="perfis"></div>
+        <input type="range" id="eps" min="0.005" max="0.1" step="0.005" aria-label="Orçamento eps">
+      </div>
+      <div class="campo" style="grid-template-columns: 1fr 1fr; column-gap: 10px">
+        <label for="metodo">Método</label><label for="modelo">Sistema da vítima</label>
+        <select id="metodo"><option value="pgd">PGD direcionado</option><option value="fgsm">FGSM direcionado</option></select>
+        <select id="modelo"></select>
+      </div>
+      <div class="campo" id="campo-passos">
+        <label>Passos do PGD <span id="passos-valor"></span></label>
+        <input type="range" id="passos" min="1" max="50" step="1" aria-label="Passos do PGD">
+      </div>
+      <div class="acoes">
+        <button id="injetar">Injetar ruído</button>
+        <button id="revelar">Revelar ataque na vítima</button>
+        <button id="capturar">Capturar evidência</button>
+      </div>
+    </section>
+
+    <section class="cartao">
+      <p class="titulo"><span>Log</span></p>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ATALHOS = [8, 12, 35, 32];  // 120 km/h, via preferencial, siga em frente, fim das restricoes
+  const PERFIS = [["Furtivo", 0.01], ["Equilibrado", 0.03], ["Agressivo", 0.06]];
+  const ETAPAS = ["Interceptar", "Gerar payload", "Injetar", "Impacto"];
+
+  let ws = null, estado = null, ultimoFrame = null, frames = [], logLinhas = [], ultimoLog = 0;
+  const token = new URLSearchParams(location.search).get("token") || "";
+  $("endereco-vitima").textContent = `vítima: ${location.origin}/vitima`;
+
+  function log(texto, classe = "") {
+    const hora = new Date().toTimeString().slice(0, 8);
+    logLinhas.unshift(`<div class="${classe}">${hora} &gt; ${texto}</div>`);
+    logLinhas = logLinhas.slice(0, 9);
+    $("log").innerHTML = logLinhas.join("");
+  }
+
+  function aviso(texto) {
+    $("aviso").textContent = texto;
+    $("aviso").style.display = texto ? "block" : "none";
+  }
+
+  function conectar() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws/console?token=${encodeURIComponent(token)}`);
+    ws.onopen = () => { aviso(""); log("console conectado ao servidor", "info"); };
+    ws.onclose = (ev) => {
+      if (ev.code === 1008) { aviso("Token inválido. Abra o endereço do console que o servidor imprimiu no terminal."); return; }
+      aviso("Sem conexão com o servidor. Tentando de novo…");
+      setTimeout(conectar, 1500);
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.tipo === "estado") aplicarEstado(msg);
+      else if (msg.tipo === "frame") mostrarFrame(msg);
+      else if (msg.tipo === "erro") log(`erro: ${msg.mensagem}`, "falha");
+    };
+  }
+
+  function enviarConfig(mudancas) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ tipo: "config", config: mudancas }));
+  }
+
+  function nomeClasse(i) { return estado ? `${i} · ${estado.classes[i]}` : String(i); }
+
+  function aplicarEstado(msg) {
+    const primeira = !estado;
+    const anterior = estado;
+    estado = msg;
+    const c = msg.config;
+    if (primeira) {
+      $("alvo").innerHTML = msg.classes.map((n, i) => `<option value="${i}">${i} · ${n}</option>`).join("");
+      $("modelo").innerHTML = msg.modelos.map((m) => `<option value="${m}">${m === "robusto" ? "Robusto (mitigação)" : "Normal (sem defesa)"}</option>`).join("");
+      $("atalhos").innerHTML = ATALHOS.map((i, k) => `<button class="chip" data-alvo="${i}">${k + 1}. ${msg.classes[i]}</button>`).join("");
+      $("perfis").innerHTML = PERFIS.map(([n, e]) => `<button class="perfil" data-eps="${e}">${n}</button>`).join("");
+      document.querySelectorAll("[data-alvo]").forEach((b) => b.onclick = () => enviarConfig({ alvo: +b.dataset.alvo }));
+      document.querySelectorAll("[data-eps]").forEach((b) => b.onclick = () => enviarConfig({ eps: +b.dataset.eps }));
+    }
+    $("alvo").value = c.alvo;
+    $("modelo").value = c.modelo;
+    $("metodo").value = c.metodo;
+    $("eps").value = c.eps;
+    $("eps-valor").textContent = `eps = ${c.eps.toFixed(3)}`;
+    $("passos").value = c.passos;
+    $("passos-valor").textContent = c.passos;
+    $("campo-passos").style.display = c.metodo === "pgd" ? "grid" : "none";
+    document.querySelectorAll("[data-alvo]").forEach((b) => b.classList.toggle("sel", +b.dataset.alvo === c.alvo));
+    document.querySelectorAll("[data-eps]").forEach((b) => b.classList.toggle("sel", Math.abs(+b.dataset.eps - c.eps) < 1e-9));
+    $("injetar").textContent = c.ativo ? "Parar injeção" : "Injetar ruído";
+    $("injetar").classList.toggle("ligado", c.ativo);
+    $("revelar").textContent = msg.revelar ? "Ocultar revelação" : "Revelar ataque na vítima";
+    $("revelar").classList.toggle("ligado", msg.revelar);
+
+    $("vitima-status").className = `pilula ${msg.vitima_conectada ? "ok" : ""}`;
+    $("vitima-texto").textContent = msg.vitima_conectada ? "Vítima conectada" : "Vítima desconectada";
+    if (!msg.vitima_conectada) limparFeed();
+
+    if (anterior) {
+      const a = anterior.config;
+      if (a.ativo !== c.ativo) log(c.ativo ? `injeção ativa · ${c.metodo.toUpperCase()} · alvo=${nomeClasse(c.alvo)} · eps=${c.eps}` : "injeção parada", c.ativo ? "ataque" : "");
+      else if (a.alvo !== c.alvo) log(`alvo definido: ${nomeClasse(c.alvo)}`);
+      if (a.modelo !== c.modelo) log(`sistema da vítima: ${c.modelo}`, "info");
+      if (anterior.vitima_conectada !== msg.vitima_conectada) log(msg.vitima_conectada ? "vítima conectada · interceptando câmera" : "vítima desconectada", "info");
+      if (anterior.revelar !== msg.revelar) log(msg.revelar ? "revelação ligada na vítima" : "revelação desligada");
+    }
+    atualizarKillChain();
+  }
+
+  function limparFeed() {
+    $("previa").removeAttribute("src");
+    $("guia").style.display = "none";
+    $("feed-vazio").style.display = "flex";
+    $("carimbo").hidden = true;
+    ultimoFrame = null;
+  }
+
+  function atualizarKillChain() {
+    let ativa = -1, feitas = -1;
+    if (estado && estado.vitima_conectada) {
+      if (!estado.config.ativo) { ativa = 0; }
+      else if (ultimoFrame && ultimoFrame.sucesso) { feitas = 2; ativa = 3; }
+      else { feitas = 1; ativa = 2; }
+    }
+    $("kill").innerHTML = ETAPAS.map((e, i) => `<div class="${i === ativa ? "ativo" : i <= feitas ? "feito" : ""}">${i + 1}. ${e}</div>`).join("");
+  }
+
+  function furtividade(psnr) {
+    if (psnr == null) return ["–", 0, "var(--ok)"];
+    if (psnr >= 40) return [`Invisível · ${psnr.toFixed(0)} dB`, 100, "var(--ok)"];
+    if (psnr >= 30) return [`Sutil · ${psnr.toFixed(0)} dB`, 60, "var(--alerta)"];
+    return [`Visível · ${psnr.toFixed(0)} dB`, 25, "var(--perigo)"];
+  }
+
+  function mostrarFrame(f) {
+    ultimoFrame = f;
+    const agora = performance.now();
+    frames.push(agora);
+    frames = frames.filter((t) => agora - t < 2000);
+    $("taxa-feed").textContent = `${(frames.length / 2).toFixed(0)} fps`;
+
+    if (f.previa) {
+      $("previa").src = f.previa;
+      $("feed-vazio").style.display = "none";
+      $("carimbo").hidden = false;
+      $("carimbo").textContent = new Date().toTimeString().slice(0, 8);
+    }
+    posicionarGuia(f.guia);
+
+    $("r-orig").src = f.recorte;
+    $("r-adv").src = f.recorte_adv;
+    $("r-ruido").src = f.ruido;
+    const topo = (r) => `${r[0].nome} · ${(r[0].confianca * 100).toFixed(0)}%`;
+    $("r-orig-nome").textContent = topo(f.limpo);
+    $("r-adv-nome").textContent = f.config.ativo ? topo(f.atacado) : "sem injeção";
+    $("r-adv-nome").style.color = f.sucesso ? "var(--perigo-txt)" : "";
+
+    $("vitima-placa").textContent = f.placa_vitima || "Nenhuma placa";
+    $("vitima-placa").style.color = f.config.ativo && f.acao_vitima.texto !== f.acao_real.texto ? "var(--perigo-txt)" : "";
+    $("vitima-acao").textContent = `Ação do veículo: ${f.acao_vitima.texto}` + (f.acao_vitima.texto !== f.acao_real.texto ? ` (correto: ${f.acao_real.texto})` : "");
+    $("severidade").textContent = `Impacto: ${f.severidade}`;
+    $("severidade").className = `sev ${f.severidade}`;
+
+    const [texto, largura, cor] = furtividade(f.psnr);
+    $("r-psnr").textContent = f.config.ativo ? `×${(0.5 / f.config.eps).toFixed(0)} · ${texto}` : "sem injeção";
+    $("m-furtividade").textContent = texto.split(" · ")[0];
+    $("m-furtividade-barra").style.width = `${largura}%`;
+    $("m-furtividade-barra").style.background = cor;
+    $("m-sucesso").textContent = f.taxa_sucesso == null ? "–" : `${Math.round(f.taxa_sucesso * 100)}%`;
+    $("m-latencia").textContent = f.config.ativo ? `${f.latencia_ms.toFixed(0)} ms` : "–";
+    $("m-percebeu").textContent = f.config.ativo ? (estado && estado.revelar ? "Sim (revelado)" : "Não") : "–";
+
+    if (f.config.ativo && agora - ultimoLog > 1000) {
+      ultimoLog = agora;
+      log(f.sucesso ? `payload ok · vítima viu "${f.atacado[0].nome}" · ${f.acao_vitima.texto}` : `payload falhou · vítima ainda vê "${f.atacado[0].nome}"`, f.sucesso ? "ataque" : "falha");
+    }
+    atualizarKillChain();
+  }
+
+  function posicionarGuia(g) {
+    const el = $("guia");
+    const img = $("previa");
+    if (!g || !img.naturalWidth) { el.style.display = "none"; return; }
+    // a previa usa object-fit: contain dentro do quadro
+    const caixa = $("feed").getBoundingClientRect();
+    const escala = Math.min(caixa.width / img.naturalWidth, caixa.height / img.naturalHeight);
+    const w = img.naturalWidth * escala, h = img.naturalHeight * escala;
+    const dx = (caixa.width - w) / 2, dy = (caixa.height - h) / 2;
+    el.style.display = "block";
+    el.style.left = `${dx + g.x * w}px`;
+    el.style.top = `${dy + g.y * h}px`;
+    el.style.width = `${g.w * w}px`;
+    el.style.height = `${g.h * h}px`;
+  }
+
+  async function capturar() {
+    const f = ultimoFrame;
+    if (!f) { log("nada para capturar: nenhum frame recebido", "falha"); return; }
+    const carregar = (src) => new Promise((ok, erro) => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
+    const [previa, orig, adv, ruido] = await Promise.all([f.previa, f.recorte, f.recorte_adv, f.ruido].map(carregar));
+    const tela = document.createElement("canvas");
+    tela.width = 1000; tela.height = 470;
+    const ctx = tela.getContext("2d");
+    ctx.fillStyle = "#161615"; ctx.fillRect(0, 0, tela.width, tela.height);
+    ctx.fillStyle = "#f1efe8"; ctx.font = "600 18px sans-serif";
+    ctx.fillText(`SinalNet · evidência do ataque · ${new Date().toLocaleString("pt-BR")}`, 20, 32);
+    if (previa) ctx.drawImage(previa, 20, 50, 400, 400 * previa.height / previa.width);
+    ctx.imageSmoothingEnabled = false;
+    [[orig, "Original"], [adv, "Adulterado"], [ruido, "Ruído (ampliado)"]].forEach(([img, rotulo], i) => {
+      const x = 440 + i * 180;
+      ctx.drawImage(img, x, 70, 160, 160);
+      ctx.fillStyle = "#b4b2a9"; ctx.font = "13px sans-serif"; ctx.fillText(rotulo, x, 62);
+    });
+    ctx.fillStyle = "#f1efe8"; ctx.font = "15px sans-serif";
+    const linhas = [
+      `Placa real: ${f.limpo[0].nome} (${(f.limpo[0].confianca * 100).toFixed(1)}%)`,
+      `Vítima viu: ${f.placa_vitima || "nenhuma placa"}${f.config.ativo ? ` (${(f.atacado[0].confianca * 100).toFixed(1)}%)` : ""}`,
+      `Ação do veículo: ${f.acao_vitima.texto} · impacto ${f.severidade}`,
+      `Ataque: ${f.config.ativo ? `${f.config.metodo.toUpperCase()} direcionado · eps ${f.config.eps} · alvo ${nomeClasse(f.config.alvo)}` : "desligado"}`,
+      `Sistema da vítima: ${f.config.modelo} · PSNR ${f.psnr == null ? "–" : f.psnr.toFixed(1) + " dB"} · latência ${f.latencia_ms.toFixed(0)} ms`,
+    ];
+    linhas.forEach((l, i) => ctx.fillText(l, 440, 270 + i * 26));
+    const a = document.createElement("a");
+    a.download = `evidencia-ataque-${Date.now()}.png`;
+    a.href = tela.toDataURL("image/png");
+    a.click();
+    log("evidência capturada", "info");
+  }
+
+  function alternarAtaque() { if (estado) enviarConfig({ ativo: !estado.config.ativo }); }
+  function alternarRevelar() {
+    if (estado && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ tipo: "revelar", valor: !estado.revelar }));
+  }
+
+  $("injetar").onclick = alternarAtaque;
+  $("revelar").onclick = alternarRevelar;
+  $("capturar").onclick = capturar;
+  $("alvo").onchange = (e) => enviarConfig({ alvo: +e.target.value });
+  $("modelo").onchange = (e) => enviarConfig({ modelo: e.target.value });
+  $("metodo").onchange = (e) => enviarConfig({ metodo: e.target.value });
+  $("eps").onchange = (e) => enviarConfig({ eps: +(+e.target.value).toFixed(3) });
+  $("eps").oninput = (e) => { $("eps-valor").textContent = `eps = ${(+e.target.value).toFixed(3)}`; };
+  $("passos").onchange = (e) => enviarConfig({ passos: +e.target.value });
+  $("passos").oninput = (e) => { $("passos-valor").textContent = e.target.value; };
+  window.addEventListener("resize", () => ultimoFrame && posicionarGuia(ultimoFrame.guia));
+
+  // tira o foco do botao clicado, senao o espaco tambem "clica" nele e o atalho dispara duas vezes
+  document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) b.blur(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === "Space") { e.preventDefault(); alternarAtaque(); }
+    else if (["1", "2", "3", "4"].includes(e.key)) enviarConfig({ alvo: ATALHOS[+e.key - 1] });
+    else if (e.key.toLowerCase() === "r") alternarRevelar();
+    else if (e.key.toLowerCase() === "c") capturar();
+  });
+
+  atualizarKillChain();
+  conectar();
+})();
+</script>
+</body>
+</html>
