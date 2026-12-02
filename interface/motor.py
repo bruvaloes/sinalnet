@@ -110,7 +110,8 @@ def gerar_payload(model, x, config):
         x_adv = fgsm(model, x, y, config.eps, direcionado=True)
         model.zero_grad(set_to_none=True)  # fgsm usa backward(), que acumula grad nos pesos
         return x_adv
-    return pgd(model, x, y, config.eps, config.eps / 4, config.passos, direcionado=True)
+    return pgd(model, x, y, config.eps, config.eps / 4, config.passos, direcionado=True,
+               parar_ao_atingir_alvo=True)
 
 
 def processar_frame(model, imagem, config):

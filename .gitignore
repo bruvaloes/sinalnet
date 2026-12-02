@@ -18,3 +18,5 @@ venv/
 
 # certificado TLS autoassinado p/ testar a camera na rede local
 .certs/
+
+.DS_Store
