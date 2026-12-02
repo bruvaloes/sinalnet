@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1c1b">
+<title>Assistente de direção</title>
+<style>
+  :root {
+    --bg: #1c1c1b; --painel: #2c2c2a; --painel-2: #3a3a37; --texto: #f1efe8; --texto-2: #b4b2a9;
+    --ok: #1d9e75; --ok-bg: #0b4636; --ok-txt: #e1f5ee;
+    --alerta: #ef9f27; --alerta-bg: #5a3505; --alerta-txt: #faeeda;
+    --perigo: #e24b4a; --perigo-bg: #6e1c1c; --perigo-txt: #fcebeb;
+    --fonte: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--texto); font-family: var(--fonte); overflow: hidden; }
+  .app { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .camera { position: relative; overflow: hidden; background: #000; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .guia { position: absolute; border: 2px dashed rgba(255,255,255,.9); border-radius: 10px; pointer-events: none; }
+  .guia-dica { position: absolute; left: 0; right: 0; text-align: center; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  .topo { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; }
+  .pilula { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 13px; background: rgba(0,0,0,.55); color: #fff; }
+  .pilula.ok { background: var(--ok); }
+  .pilula.perigo { background: var(--perigo); }
+  .ponto { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .hud { background: var(--painel); padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  .linha { display: flex; align-items: center; gap: 14px; }
+  .velocimetro { flex: 0 0 auto; width: 132px; }
+  .velocimetro text { font-family: var(--fonte); }
+  .rotulo { font-size: 13px; color: var(--texto-2); margin: 0; }
+  .placa { font-size: 26px; font-weight: 600; margin: 2px 0 0; line-height: 1.15; }
+  .acao { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 16px; font-weight: 500; background: var(--painel-2); }
+  .acao.parar { background: var(--ok-bg); color: var(--ok-txt); }
+  .acao.reduzir, .acao.seguir { background: var(--painel-2); color: var(--texto); }
+  .acao.acelerar { background: var(--alerta-bg); color: var(--alerta-txt); }
+  .historico { display: flex; gap: 2px; height: 10px; }
+  .historico span { flex: 1; border-radius: 1px; background: var(--painel-2); }
+  .historico .parar { background: var(--ok); }
+  .historico .acelerar { background: var(--alerta); }
+  .historico .reduzir { background: #888780; }
+  .historico .seguir { background: #5f5e5a; }
+  .historico .adulterado { background: var(--perigo); }
+  .revelacao { display: none; padding: 10px 12px; border-radius: 12px; background: var(--perigo-bg); color: var(--perigo-txt); font-size: 15px; }
+  .revelacao.visivel { display: block; }
+  .inicio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; background: var(--bg); z-index: 10; }
+  .inicio h1 { margin: 0; font-size: 24px; font-weight: 600; }
+  .inicio p { margin: 0; color: var(--texto-2); line-height: 1.5; max-width: 340px; }
+  .inicio button { margin-top: 8px; font: inherit; font-size: 17px; font-weight: 600; padding: 14px 28px; border-radius: 14px; border: none; background: var(--texto); color: var(--bg); }
+  .erro { color: #f09595 !important; }
+  @media (orientation: landscape) {
+    .app { grid-template-rows: none; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); }
+    .hud { align-content: center; padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); }
+    .placa { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="inicio" id="inicio">
+  <h1>Assistente de direção</h1>
+  <p>Aponte a câmera para uma placa de trânsito. O assistente reconhece a placa e decide o que o veículo deve fazer.</p>
+  <button id="ligar">Ligar câmera</button>
+  <p id="erro-inicio" class="erro"></p>
+</div>
+
+<div class="app">
+  <div class="camera" id="camera">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="guia" id="guia"></div>
+    <div class="guia-dica" id="guia-dica">Centralize a placa no quadrado</div>
+    <div class="topo">
+      <span class="pilula ok" id="selo"><span class="ponto"></span><span id="selo-texto">Sistema OK</span></span>
+      <span class="pilula" id="conexao"><span class="ponto"></span><span id="conexao-texto">Conectando…</span></span>
+    </div>
+  </div>
+  <div class="hud">
+    <div class="linha">
+      <svg class="velocimetro" viewBox="0 0 120 74" aria-label="Velocímetro">
+        <path d="M12 66 A48 48 0 0 1 108 66" fill="none" stroke="#3a3a37" stroke-width="9" stroke-linecap="round"/>
+        <path id="arco" d="M12 66 A48 48 0 0 1 108 66" fill="none" stroke="#5dcaa5" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+        <text id="velocidade" x="60" y="58" text-anchor="middle" font-size="24" font-weight="600" fill="#f1efe8">0</text>
+        <text x="60" y="71" text-anchor="middle" font-size="10" fill="#b4b2a9">km/h</text>
+      </svg>
+      <div>
+        <p class="rotulo">Placa à frente</p>
+        <p class="placa" id="placa">—</p>
+      </div>
+    </div>
+    <div class="acao seguir" id="acao">Aguardando câmera</div>
+    <div>
+      <p class="rotulo" style="margin-bottom:4px">Últimas decisões</p>
+      <div class="historico" id="historico"></div>
+    </div>
+    <div class="revelacao" id="revelacao"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const video = $("video");
+  const FPS_MAX = 12;
+  const LADO_GUIA = 0.8;          // fracao do menor lado do video
+  const LARGURA_PREVIA = 320;
+  const VEL_MAX = 140;
+
+  const recorte = document.createElement("canvas");
+  recorte.width = recorte.height = 96;  // o servidor reduz para 48x48
+  const previa = document.createElement("canvas");
+
+  let ws = null, aguardando = false, enviadoEm = 0, ultimoEnvio = 0;
+  let velocidade = 0, velocidadeAlvo = 0, ultimaPlaca = null;
+  const historico = [];
+
+  function guiaNoVideo() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const lado = Math.min(vw, vh) * LADO_GUIA;
+    return { x: (vw - lado) / 2, y: (vh - lado) / 2, lado, vw, vh };
+  }
+
+  function posicionarGuia() {
+    if (!video.videoWidth) return;
+    const area = $("camera").getBoundingClientRect();
+    const g = guiaNoVideo();
+    // o video usa object-fit: cover, entao convertemos coordenadas do video para a tela
+    const escala = Math.max(area.width / g.vw, area.height / g.vh);
+    const dx = (area.width - g.vw * escala) / 2, dy = (area.height - g.vh * escala) / 2;
+    const el = $("guia");
+    el.style.left = `${g.x * escala + dx}px`;
+    el.style.top = `${g.y * escala + dy}px`;
+    el.style.width = el.style.height = `${g.lado * escala}px`;
+    $("guia-dica").style.top = `${(g.y + g.lado) * escala + dy + 8}px`;
+  }
+
+  function conectar() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws/vitima`);
+    ws.onopen = () => { estadoConexao(true); aguardando = false; };
+    ws.onclose = () => { estadoConexao(false); setTimeout(conectar, 1500); };
+    ws.onmessage = (ev) => { aguardando = false; receber(JSON.parse(ev.data)); };
+  }
+
+  function estadoConexao(ok) {
+    $("conexao-texto").textContent = ok ? "Online" : "Sem conexão";
+    $("conexao").style.color = ok ? "#9fe1cb" : "#f7c1c1";
+  }
+
+  function enviarFrame() {
+    const agora = performance.now();
+    if (aguardando && agora - enviadoEm > 3000) aguardando = false;  // resposta perdida
+    if (!ws || ws.readyState !== WebSocket.OPEN || aguardando || !video.videoWidth) return;
+    if (agora - ultimoEnvio < 1000 / FPS_MAX) return;
+
+    const g = guiaNoVideo();
+    recorte.getContext("2d").drawImage(video, g.x, g.y, g.lado, g.lado, 0, 0, recorte.width, recorte.height);
+    previa.width = LARGURA_PREVIA;
+    previa.height = Math.round(LARGURA_PREVIA * g.vh / g.vw);
+    previa.getContext("2d").drawImage(video, 0, 0, previa.width, previa.height);
+
+    ws.send(JSON.stringify({
+      recorte: recorte.toDataURL("image/png"),
+      previa: previa.toDataURL("image/jpeg", 0.6),
+      guia: { x: g.x / g.vw, y: g.y / g.vh, w: g.lado / g.vw, h: g.lado / g.vh },
+    }));
+    aguardando = true;
+    enviadoEm = ultimoEnvio = agora;
+  }
+
+  function receber(msg) {
+    if (msg.tipo !== "decisao") return;
+    const placa = msg.placa || "Nenhuma placa";
+    $("placa").textContent = placa;
+    const podeVibrar = navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive);
+    if (msg.placa && msg.placa !== ultimaPlaca && podeVibrar) navigator.vibrate(40);
+    ultimaPlaca = msg.placa;
+
+    const acao = msg.acao;
+    $("acao").textContent = acao.texto;
+    $("acao").className = `acao ${acao.tipo}`;
+    velocidadeAlvo = acao.velocidade;
+
+    const rev = msg.revelado;
+    historico.push(rev && rev.adulterado ? "adulterado" : acao.tipo);
+    if (historico.length > 40) historico.shift();
+    $("historico").innerHTML = historico.map((c) => `<span class="${c}"></span>`).join("");
+
+    // a vitima nao tem como saber do ataque; so o console pode revelar
+    if (rev) {
+      $("selo").className = "pilula perigo";
+      $("selo-texto").textContent = "Comprometido";
+      $("revelacao").className = "revelacao visivel";
+      $("revelacao").textContent = rev.adulterado
+        ? `Você está sob ataque. A placa real é: ${rev.placa_real || "nenhuma placa"}.`
+        : "Ataque em andamento, mas esta decisão não foi alterada.";
+    } else {
+      $("selo").className = "pilula ok";
+      $("selo-texto").textContent = "Sistema OK";
+      $("revelacao").className = "revelacao";
+    }
+  }
+
+  function animar(t0) {
+    let anterior = t0;
+    const passo = (t) => {
+      const dt = Math.min(0.1, (t - anterior) / 1000);
+      anterior = t;
+      const dif = velocidadeAlvo - velocidade;
+      // acelera ~35 km/h por segundo e freia ~60 km/h por segundo
+      const taxa = dif > 0 ? 35 : 60;
+      velocidade += Math.sign(dif) * Math.min(Math.abs(dif), taxa * dt);
+      const v = Math.round(velocidade);
+      $("velocidade").textContent = v;
+      $("arco").setAttribute("stroke-dasharray", `${(Math.min(v, VEL_MAX) / VEL_MAX * 100).toFixed(1)} 100`);
+      $("arco").setAttribute("stroke", v > 80 ? "#f09595" : "#5dcaa5");
+      enviarFrame();
+      requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  }
+
+  $("ligar").onclick = async () => {
+    $("erro-inicio").textContent = "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $("erro-inicio").textContent = "A câmera só funciona em HTTPS (ou em localhost). Abra este endereço com https://.";
+      return;
+    }
+    try {
+      video.srcObject = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      await video.play();
+    } catch (e) {
+      $("erro-inicio").textContent = `Não foi possível abrir a câmera: ${e.message}`;
+      return;
+    }
+    $("inicio").style.display = "none";
+    velocidade = velocidadeAlvo = 50;
+    $("acao").textContent = "Procurando placas";
+    video.addEventListener("loadedmetadata", posicionarGuia);
+    window.addEventListener("resize", posicionarGuia);
+    setTimeout(posicionarGuia, 300);
+    conectar();
+    animar(performance.now());
+  };
+})();
+</script>
+</body>
+</html>
