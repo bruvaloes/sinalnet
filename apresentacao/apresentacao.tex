@@ -1,0 +1,342 @@
+% Apresentacao do trabalho de Seguranca Computacional
+% Compilar: tectonic apresentacao.tex  (ou pdflatex duas vezes / Overleaf)
+% Tempo: contexto 2-3 min, o que fizemos 4-5 min, demonstracao 6-7 min,
+% defesas e consequencias 2 min.
+
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+\usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
+
+\definecolor{vermelho}{HTML}{B3261E}
+\definecolor{verde}{HTML}{0F6E56}
+\definecolor{cinza}{HTML}{5F5E5A}
+\setbeamercolor{alerted text}{fg=vermelho}
+\setbeamercolor{progress bar}{fg=vermelho,bg=vermelho!15}
+\setbeamercolor{frametitle}{bg=black!85}
+\setbeamercolor{background canvas}{bg=white}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\fonte}[1]{\par\vfill{\scriptsize\color{cinza}#1}}
+
+\title{Ataques em modelos de Visão Computacional}
+\subtitle{Reconhecimento de placas em carros autônomos}
+\author{Bruna Valões \and Luís Henrique Fernandes}
+\institute{Segurança Computacional}
+\date{7 de dezembro de 2026}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\LARGE\bfseries Ataques em modelos de Visão Computacional\par}
+  \vspace{0.5em}
+  {\large Reconhecimento de placas em carros autônomos\par}
+  \vspace{0.9em}
+  {\color{vermelho}\rule{0.45\textwidth}{0.6pt}\par}
+  \vspace{0.9em}
+  Bruna Valões \quad e \quad Luís Henrique Fernandes\par
+  \vspace{0.6em}
+  {\small Segurança Computacional\par}
+  \vspace{0.2em}
+  {\small 7 de dezembro de 2026\par}
+  \vfill
+\end{frame}
+
+% =====================================================================
+\section{Contexto}
+% =====================================================================
+
+\begin{frame}{Visão computacional nos carros}
+  \centering
+  \begin{tikzpicture}[
+      caixa/.style={draw, rounded corners=3pt, minimum width=2.5cm, minimum height=1.1cm, align=center, font=\small},
+      seta/.style={-{Stealth[length=2.5mm]}, thick}]
+    \node[caixa] (cam) {Câmera};
+    \node[caixa, right=0.9cm of cam, fill=vermelho!10, draw=vermelho] (cls) {Modelo de\\visão};
+    \node[caixa, right=0.9cm of cls] (dec) {Decisão};
+    \node[caixa, right=0.9cm of dec] (acao) {Ação do carro};
+    \draw[seta] (cam) -- (cls);
+    \draw[seta] (cls) -- node[above, font=\scriptsize] {``Pare''} (dec);
+    \draw[seta] (dec) -- node[above, font=\scriptsize] {frear} (acao);
+  \end{tikzpicture}
+
+  \vspace{1.2em}
+  \raggedright
+  \begin{itemize}
+    \item Carros autônomos e sistemas de assistência ao motorista usam redes neurais para reconhecer placas, faixas e pedestres.
+    \item O que o modelo reconhece vira uma ação do carro: frear, acelerar, mudar de faixa.
+    \item Se o modelo erra, por falha ou por ataque, o carro age errado.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Casos reais: acidentes}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \textbf{2016 · Tesla, Flórida}\par\smallskip
+      \small Com o Autopilot ligado, o carro bateu na lateral de uma carreta que cruzava a pista. Segundo a Tesla, o sistema não distinguiu a lateral branca da carreta contra o céu claro. O motorista morreu.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{2018 · Uber, Arizona}\par\smallskip
+      \small O carro autônomo detectou a pedestre 5,6 s antes do impacto, mas trocou várias vezes a classificação (veículo, ``outro'', bicicleta) e não previu a trajetória dela. A pedestre morreu.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{2023 · Cruise, São Francisco}\par\smallskip
+      \small Uma pedestre foi atingida por outro carro e jogada na frente de um robotáxi, que a arrastou por cerca de 6 m ao tentar encostar. A Califórnia suspendeu a licença da empresa.
+    \end{column}
+  \end{columns}
+  \fonte{Fontes: NTSB, relatórios HWY16FH018 e HWY18MH010; DMV da Califórnia, 24/10/2023. Nos dois casos do NTSB, a causa principal apontada foi humana; a falha de percepção contribuiu.}
+\end{frame}
+
+\begin{frame}{Casos reais: ataques}
+  \small
+  \begin{tabular}{@{}L{1.3cm}L{12.2cm}@{}}
+    \toprule
+    \textbf{2015} & Miller e Valasek controlam remotamente um Jeep Cherokee pelo sistema de entretenimento. A Chrysler faz recall de 1,4 milhão de carros.\\[0.3em]
+    \textbf{2018} & Eykholt et al. colam adesivos pretos e brancos numa placa de Pare. O classificador passa a ver ``limite de 45 mph'' em 100\% das fotos de laboratório e em 84,8\% dos quadros filmados de um carro em movimento.\\[0.3em]
+    \textbf{2019} & Tencent Keen Lab cola três adesivos pequenos no asfalto de um cruzamento. O Autopilot da Tesla entende como faixa e entra na pista contrária.\\[0.3em]
+    \textbf{2020} & McAfee coloca um pedaço de fita isolante de 5 cm no ``3'' de uma placa de 35 mph. A câmera Mobileye de um Tesla 2016 lê 85 mph e o piloto automático acelera.\\[0.3em]
+    \textbf{2020} & Nassi et al. exibem placas falsas por frações de segundo num painel digital. Tesla e Mobileye reagem a elas.\\
+    \bottomrule
+  \end{tabular}
+  \fonte{Fontes: Black Hat USA 2015; CVPR 2018; Tencent Keen Lab, 2019; McAfee Labs, fev./2020; ACM CCS 2020.}
+\end{frame}
+
+\begin{frame}{Proposta do trabalho}
+  Mostrar que um ruído quase invisível, somado a uma imagem, faz uma rede neural errar a classificação, por exemplo deixar de ver uma placa de Pare.
+
+  \vspace{0.8em}
+  \begin{itemize}
+    \item Treinamos um modelo que reconhece placas de trânsito.
+    \item Implementamos ataques que geram esse ruído.
+    \item Na demonstração, o ataque é aplicado ao vivo na imagem da câmera de um celular. A imagem original e a adulterada aparecem lado a lado: iguais para nós, diferentes para o modelo.
+    \item No fim, comentamos defesas possíveis, como o adversarial training, e as consequências desse tipo de ataque em outros cenários.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{O que fizemos}
+% =====================================================================
+
+\begin{frame}{O sistema-alvo: SinalNet}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item Rede convolucional pequena treinada do zero: \textbf{1,48 milhão} de parâmetros.
+        \item Base \textbf{GTSRB}: placas alemãs, 43 classes, imagens RGB de $48\times48$.
+        \item \textbf{97,69\%} de acurácia em 12.630 imagens de teste.
+        \item A normalização fica \emph{dentro} do modelo, então o ataque mexe direto nos pixels em $[0,1]$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \textbf{Ferramentas}\par\smallskip
+      \small
+      \begin{itemize}
+        \item Python e PyTorch (GPU: CUDA, ROCm e MPS)
+        \item FGSM, PGD, patch com EoT e SimBA implementados por nós
+        \item FastAPI e WebSocket na demo ao vivo
+        \item pytest para os testes automatizados
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Como o ataque funciona}
+  \centering
+  \begin{tikzpicture}[
+      img/.style={inner sep=0pt},
+      rot/.style={font=\small, align=center},
+      op/.style={font=\Huge, text=cinza}]
+    \node[img] (a) {\includegraphics[width=2.0cm]{figuras/pare_original.png}};
+    \node[op, right=0.35cm of a] (mais) {$+$};
+    \node[img, right=0.35cm of mais] (b) {\includegraphics[width=2.0cm]{figuras/pare_ruido.png}};
+    \node[op, right=0.35cm of b] (igual) {$=$};
+    \node[img, right=0.35cm of igual] (c) {\includegraphics[width=2.0cm]{figuras/pare_ignorada.png}};
+    \node[rot, below=0.15cm of a] {Pare\\\textbf{100\%}};
+    \node[rot, below=0.15cm of b] {ruído\\\scriptsize(ampliado para dar para ver)};
+    \node[rot, below=0.15cm of c] {Nenhuma placa\\\textbf{\color{vermelho}Pare: 6\%}};
+  \end{tikzpicture}
+
+  \vspace{0.2em}
+  \raggedright\small
+  \begin{itemize}\setlength{\itemsep}{0pt}
+    \item O ataque usa o próprio modelo para descobrir como mudar cada pixel para que ele erre.
+    \item Cada pixel muda no máximo 3\% (cerca de 8 de 255 níveis de cor): quase invisível.
+    \item \textbf{FGSM} faz isso em um passo; \textbf{PGD} em vários passos pequenos, e é mais forte.
+    \item Aqui o ruído espalha a confiança entre todas as placas. Nenhuma passa de 50\%, e o sistema age como se não houvesse placa.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Cenário de ataque}
+  \small
+  \begin{tabular}{@{}L{3.1cm}L{10.4cm}@{}}
+    \toprule
+    \textbf{Alvo} & O sistema de reconhecimento de placas de um carro.\\[0.2em]
+    \textbf{Atacante} & Alguém com acesso ao caminho entre a câmera e o modelo, por exemplo um componente de software comprometido.\\[0.2em]
+    \textbf{O que ele sabe} & Conhece o modelo (os pesos da rede).\\[0.2em]
+    \textbf{O que ele faz} & Soma um ruído pequeno a cada quadro da câmera antes de chegar ao modelo.\\[0.2em]
+    \textbf{O que ele quer} & Que o carro tome a decisão errada, como passar direto por uma placa de Pare.\\[0.2em]
+    \textbf{O que é afetado} & A integridade da decisão. Na demo, o atacante também vê a câmera da vítima, o que afeta a confidencialidade.\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Montagem da demonstração}
+  \centering
+  \begin{tikzpicture}[
+      disp/.style={draw, rounded corners=4pt, minimum width=2.6cm, minimum height=1.25cm, align=center, font=\small},
+      seta/.style={-{Stealth[length=2.3mm]}, thick}]
+    \node[disp, fill=verde!8, draw=verde] (cel) {\textbf{Celular da vítima}\\\scriptsize câmera e decisão};
+    \node[disp, right=1.9cm of cel, fill=vermelho!8, draw=vermelho, minimum width=3.0cm] (srv) {\textbf{Servidor}\\\scriptsize aplica o ataque};
+    \node[disp, right=2.8cm of srv] (mod) {\textbf{SinalNet}};
+    \node[disp, below=1.1cm of srv, fill=vermelho!8, draw=vermelho, minimum width=3.4cm] (con) {\textbf{Console do atacante}\\\scriptsize computador};
+    \draw[seta] ([yshift=5pt]cel.east) -- node[above, font=\scriptsize] {imagem} ([yshift=5pt]srv.west);
+    \draw[seta] ([yshift=-5pt]srv.west) -- node[below, font=\scriptsize] {placa e ação} ([yshift=-5pt]cel.east);
+    \draw[seta] ([yshift=5pt]srv.east) -- node[above, font=\scriptsize] {adulterada} ([yshift=5pt]mod.west);
+    \draw[seta] ([yshift=-5pt]mod.west) -- node[below, font=\scriptsize] {placa} ([yshift=-5pt]srv.east);
+    \draw[seta] ([xshift=-8pt]con.north) -- node[left, font=\scriptsize, align=right] {placa alvo,\\intensidade,\\liga/desliga} ([xshift=-8pt]srv.south);
+    \draw[seta] ([xshift=8pt]srv.south) -- node[right, font=\scriptsize, align=left] {câmera da vítima,\\resultado} ([xshift=8pt]con.north);
+  \end{tikzpicture}
+
+\end{frame}
+
+% =====================================================================
+\section{Demonstração}
+% =====================================================================
+
+\begin{frame}{Lado a lado}
+  \centering
+  \begin{columns}[t]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=4.0cm]{figuras/pare_original.png}\par\smallskip
+      Original\par
+      \small O modelo vê: \textbf{Pare}\\(100\%)
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=4.0cm]{figuras/pare_ignorada.png}\par\smallskip
+      Adulterada\par
+      \small O modelo vê: \textbf{\color{vermelho}nenhuma placa}\\(Pare caiu para 6\%)
+    \end{column}
+  \end{columns}
+  \fonte{Imagem de teste do GTSRB. Ataque PGD, variação máxima de 3\% por pixel.}
+\end{frame}
+
+\begin{frame}{Demonstração}
+  \centering
+  \begin{columns}[c]
+    \begin{column}{0.3\textwidth}
+      \centering
+      \href{run:videos/demo_lado_a_lado.mp4}{\includegraphics[height=5.2cm]{figuras/demo_vitima_atacada.jpg}}\par\smallskip
+      \small Celular da vítima
+    \end{column}
+    \begin{column}{0.66\textwidth}
+      \centering
+      \href{run:videos/demo_lado_a_lado.mp4}{\includegraphics[width=\linewidth]{figuras/demo_console.png}}\par\smallskip
+      \small Console do atacante
+    \end{column}
+  \end{columns}
+  \fonte{Vídeo: videos/demo\_lado\_a\_lado.mp4 (os dois vídeos gravados juntos, sincronizados).}
+\end{frame}
+
+\begin{frame}{Resultados do ataque}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[
+            ybar, bar width=22pt, width=\linewidth, height=5.4cm,
+            ymin=0, ymax=105, ylabel={Acurácia (\%)},
+            symbolic x coords={a,b,c}, xtick=data,
+            xticklabels={sem ataque, {ruído 3\%}, {ruído 8\%}},
+            xticklabel style={font=\small},
+            nodes near coords, nodes near coords style={font=\small},
+            every node near coord/.append style={/pgf/number format/use comma},
+            enlarge x limits=0.25, axis lines*=left, ymajorgrids, grid style={black!10}]
+          \addplot[fill=vermelho!75, draw=none] coordinates {(a,97.5) (b,14.3) (c,10.4)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      \begin{itemize}
+        \item Com ruído de 3\% por pixel, a acurácia cai de 97,5\% para 14,3\%.
+        \item Na demonstração, o ataque leva cerca de 50 ms por quadro.
+        \item Com ruído de 3\%, 49 de 60 placas de Pare deixaram de ser reconhecidas, e o carro seguiria em frente.
+        \item O limite de confiança não protege: o ataque pode baixar a confiança de propósito para a placa sumir.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \fonte{Acurácia: ataque PGD em 512 imagens de teste.}
+\end{frame}
+
+% =====================================================================
+\section{Defesas e consequências}
+% =====================================================================
+
+\begin{frame}{Defesas possíveis}
+  \begin{itemize}
+    \item \textbf{Adversarial training.} Durante o treino, o modelo também vê imagens atacadas com o rótulo correto. Fica mais resistente, mas o treino demora mais, a acurácia sem ataque cai um pouco e o ataque continua funcionando em parte dos casos.
+    \item \textbf{Proteger o caminho entre câmera e modelo.} No nosso cenário, o atacante precisa adulterar a imagem antes de ela chegar ao modelo.
+    \item \textbf{Não depender de uma fonte só.} Conferir a placa com o mapa e o GPS (o limite de velocidade da via já é conhecido) ou com outros sensores.
+    \item \textbf{Limitar o acesso ao modelo.} Sem os pesos, o atacante precisa testar o modelo milhares de vezes, e esse volume de consultas pode ser detectado e bloqueado.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Consequências em outros cenários}
+  \small
+  \begin{tabular}{@{}L{3.1cm}L{10.4cm}@{}}
+    \toprule
+    \textbf{Veículos} & Passar direto por uma placa de Pare, ou entrar na contramão.\\[0.3em]
+    \textbf{Reconhecimento facial} & Sharif et al. (2016) imprimiram armações de óculos que fazem um sistema de reconhecimento facial identificar a pessoa como outra. Risco para controle de acesso e desbloqueio.\\[0.3em]
+    \textbf{Imagens médicas} & Finlayson et al. (2019) mostraram que ruídos imperceptíveis mudam o diagnóstico de modelos que analisam exames, o que abre espaço para fraude em seguros e laudos.\\[0.3em]
+    \textbf{Câmeras de vigilância} & Thys et al. (2019) criaram uma estampa impressa que, segurada na frente do corpo, faz um detector de pessoas não enxergar quem a carrega.\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Conclusão}
+  \begin{itemize}
+    \item Um ruído quase invisível foi suficiente para fazer nosso modelo ignorar uma placa de Pare.
+    \item Com acesso ao caminho da imagem, o atacante escolhe qual placa o carro vai ver, em tempo real.
+    \item Ataques parecidos já foram feitos em carros reais, com adesivos e fita.
+    \item As defesas reduzem o risco, mas nenhuma resolve o problema sozinha. A segurança depende do sistema inteiro, não só do modelo.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Referências}
+  \scriptsize
+  \begin{itemize}
+    \item Goodfellow, Shlens e Szegedy. \emph{Explaining and Harnessing Adversarial Examples}. ICLR, 2015.
+    \item Madry et al. \emph{Towards Deep Learning Models Resistant to Adversarial Attacks}. ICLR, 2018.
+    \item Stallkamp et al. \emph{The German Traffic Sign Recognition Benchmark}. IJCNN, 2011.
+    \item Eykholt et al. \emph{Robust Physical-World Attacks on Deep Learning Visual Classification}. CVPR, 2018.
+    \item Tencent Keen Security Lab. \emph{Experimental Security Research of Tesla Autopilot}, 2019.
+    \item Povolny e Trivedi (McAfee). \emph{Model Hacking ADAS to Pave Safer Roads for Autonomous Vehicles}, 2020.
+    \item Nassi et al. \emph{Phantom of the ADAS}. ACM CCS, 2020.
+    \item Miller e Valasek. \emph{Remote Exploitation of an Unaltered Passenger Vehicle}. Black Hat USA, 2015.
+    \item Sharif et al. \emph{Accessorize to a Crime}. ACM CCS, 2016.
+    \item Finlayson et al. \emph{Adversarial attacks on medical machine learning}. Science, 2019.
+    \item Thys, Van Ranst e Goedemé. \emph{Fooling automated surveillance cameras}. CVPR Workshops, 2019.
+    \item NTSB. Relatórios HWY16FH018 (Williston, 2016) e HWY18MH010 (Tempe, 2018).
+    \item DMV da Califórnia. Suspensão das licenças da Cruise, 24/10/2023.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[standout]
+  Obrigado!\\[0.5em]
+  \normalsize Perguntas?
+\end{frame}
+
+\end{document}
