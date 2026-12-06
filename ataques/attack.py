@@ -52,6 +52,30 @@ def pgd(model, x, y, eps, alpha, passos, direcionado=False, parar_ao_atingir_alv
     return x_adv
 
 
+def ocultar(model, x, eps, alpha, passos, limiar=None):
+    # em vez de trocar a placa por outra, espalha a confianca entre todas as classes
+    # (aproxima a saida da distribuicao uniforme) ate nenhuma passar do limiar de
+    # reconhecimento: para o sistema e como se nao houvesse placa nenhuma.
+    # limiar=None roda todos os passos; com limiar, cada amostra para quando some.
+    x_orig = x.clone().detach()
+    x_adv = x_orig.clone()
+    ativos = torch.ones(x.shape[0], dtype=torch.bool, device=x.device)
+    for _ in range(passos):
+        if limiar is not None and not ativos.any():
+            break
+        x_adv.requires_grad_(True)
+        log_probs = F.log_softmax(model(x_adv), dim=1)
+        perda = -log_probs[ativos].mean()  # entropia cruzada contra a uniforme
+        grad = torch.autograd.grad(perda, x_adv)[0]
+        x_adv = (x_adv - alpha * grad.sign()).detach()
+        x_adv = torch.max(torch.min(x_adv, x_orig + eps), x_orig - eps).clamp(0, 1)
+        if limiar is not None:
+            with torch.no_grad():
+                sumiu = F.softmax(model(x_adv), dim=1).max(dim=1).values < limiar
+                ativos = ativos & ~sumiu
+    return x_adv
+
+
 def atacar(model, imagem, eps=0.03, classe_real=None, top_k=3,
            metodo="fgsm", alpha=None, passos=10, direcionado=False):
     x = preparar_imagem(imagem).to(DEVICE)

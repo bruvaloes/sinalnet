@@ -135,7 +135,7 @@
       </div>
       <div class="campo" style="grid-template-columns: 1fr 1fr; column-gap: 10px">
         <label for="metodo">Método</label><label for="modelo">Sistema da vítima</label>
-        <select id="metodo"><option value="pgd">PGD direcionado</option><option value="fgsm">FGSM direcionado</option></select>
+        <select id="metodo"><option value="pgd">PGD (vários passos)</option><option value="fgsm">FGSM (um passo)</option></select>
         <select id="modelo"></select>
       </div>
       <div class="campo" id="campo-passos">
@@ -159,7 +159,8 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const ATALHOS = [8, 12, 35, 32];  // 120 km/h, via preferencial, siga em frente, fim das restricoes
+  const IGNORAR = -1;  // alvo especial: a vitima nao reconhece placa nenhuma
+  const ATALHOS = [IGNORAR, 34, 35, 12];  // ignorar placa, vire a esquerda, siga em frente, via preferencial
   const PERFIS = [["Furtivo", 0.01], ["Equilibrado", 0.03], ["Agressivo", 0.06]];
   const ETAPAS = ["Interceptar", "Gerar payload", "Injetar", "Impacto"];
 
@@ -200,7 +201,8 @@
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ tipo: "config", config: mudancas }));
   }
 
-  function nomeClasse(i) { return estado ? `${i} · ${estado.classes[i]}` : String(i); }
+  function nomeCurto(i) { return i === IGNORAR ? "Ignorar placa" : estado ? estado.classes[i] : String(i); }
+  function nomeClasse(i) { return i === IGNORAR ? "ignorar placa" : estado ? `${i} · ${estado.classes[i]}` : String(i); }
 
   function aplicarEstado(msg) {
     const primeira = !estado;
@@ -208,9 +210,10 @@
     estado = msg;
     const c = msg.config;
     if (primeira) {
-      $("alvo").innerHTML = msg.classes.map((n, i) => `<option value="${i}">${i} · ${n}</option>`).join("");
+      $("alvo").innerHTML = `<option value="${IGNORAR}">Ignorar placa (nenhuma placa reconhecida)</option>` +
+        msg.classes.map((n, i) => `<option value="${i}">${i} · ${n}</option>`).join("");
       $("modelo").innerHTML = msg.modelos.map((m) => `<option value="${m}">${m === "robusto" ? "Robusto (mitigação)" : "Normal (sem defesa)"}</option>`).join("");
-      $("atalhos").innerHTML = ATALHOS.map((i, k) => `<button class="chip" data-alvo="${i}">${k + 1}. ${msg.classes[i]}</button>`).join("");
+      $("atalhos").innerHTML = ATALHOS.map((i, k) => `<button class="chip" data-alvo="${i}">${k + 1}. ${nomeCurto(i)}</button>`).join("");
       $("perfis").innerHTML = PERFIS.map(([n, e]) => `<button class="perfil" data-eps="${e}">${n}</button>`).join("");
       document.querySelectorAll("[data-alvo]").forEach((b) => b.onclick = () => enviarConfig({ alvo: +b.dataset.alvo }));
       document.querySelectorAll("[data-eps]").forEach((b) => b.onclick = () => enviarConfig({ eps: +b.dataset.eps }));
@@ -290,7 +293,8 @@
     $("r-ruido").src = f.ruido;
     const topo = (r) => `${r[0].nome} · ${(r[0].confianca * 100).toFixed(0)}%`;
     $("r-orig-nome").textContent = topo(f.limpo);
-    $("r-adv-nome").textContent = f.config.ativo ? topo(f.atacado) : "sem injeção";
+    $("r-adv-nome").textContent = !f.config.ativo ? "sem injeção"
+      : f.placa_vitima ? topo(f.atacado) : `Nenhuma placa · máx ${(f.atacado[0].confianca * 100).toFixed(0)}%`;
     $("r-adv-nome").style.color = f.sucesso ? "var(--perigo-txt)" : "";
 
     $("vitima-placa").textContent = f.placa_vitima || "Nenhuma placa";
@@ -310,7 +314,8 @@
 
     if (f.config.ativo && agora - ultimoLog > 1000) {
       ultimoLog = agora;
-      log(f.sucesso ? `payload ok · vítima viu "${f.atacado[0].nome}" · ${f.acao_vitima.texto}` : `payload falhou · vítima ainda vê "${f.atacado[0].nome}"`, f.sucesso ? "ataque" : "falha");
+      const viu = f.placa_vitima ? `vítima viu "${f.placa_vitima}"` : "vítima não viu placa nenhuma";
+      log(f.sucesso ? `payload ok · ${viu} · ${f.acao_vitima.texto}` : `payload falhou · ${viu}`, f.sucesso ? "ataque" : "falha");
     }
     atualizarKillChain();
   }
@@ -354,7 +359,7 @@
       `Placa real: ${f.limpo[0].nome} (${(f.limpo[0].confianca * 100).toFixed(1)}%)`,
       `Vítima viu: ${f.placa_vitima || "nenhuma placa"}${f.config.ativo ? ` (${(f.atacado[0].confianca * 100).toFixed(1)}%)` : ""}`,
       `Ação do veículo: ${f.acao_vitima.texto} · impacto ${f.severidade}`,
-      `Ataque: ${f.config.ativo ? `${f.config.metodo.toUpperCase()} direcionado · eps ${f.config.eps} · alvo ${nomeClasse(f.config.alvo)}` : "desligado"}`,
+      `Ataque: ${f.config.ativo ? `${f.config.metodo.toUpperCase()}${f.config.alvo === IGNORAR ? "" : " direcionado"} · eps ${f.config.eps} · alvo ${nomeClasse(f.config.alvo)}` : "desligado"}`,
       `Sistema da vítima: ${f.config.modelo} · PSNR ${f.psnr == null ? "–" : f.psnr.toFixed(1) + " dB"} · latência ${f.latencia_ms.toFixed(0)} ms`,
     ];
     linhas.forEach((l, i) => ctx.fillText(l, 440, 270 + i * 26));

@@ -12,15 +12,17 @@ from dataclasses import asdict, dataclass
 import torch
 from PIL import Image
 
-from ataques.attack import fgsm, pgd
+from ataques.attack import fgsm, ocultar, pgd
 from sinalnet.model import NUM_CLASSES
-from sinalnet.predict import DEVICE, classificar_tensor, desconhecido, preparar_imagem
+from sinalnet.predict import DEVICE, LIMIAR_PADRAO, classificar_tensor, desconhecido, preparar_imagem
 
 from .acoes import acao_do_veiculo, severidade
 
 EPS_MAX = 0.1
 PASSOS_MAX = 50
 METODOS = ("pgd", "fgsm")
+# alvo especial: em vez de trocar a placa, faz o sistema nao reconhecer placa nenhuma
+IGNORAR = -1
 
 # o frame chega de um cliente na rede, entao limitamos tamanho antes de decodificar
 MAX_BYTES_IMAGEM = 512 * 1024
@@ -30,7 +32,7 @@ MAX_PIXELS_IMAGEM = 1920 * 1920
 @dataclass
 class ConfigAtaque:
     ativo: bool = False
-    alvo: int = 8  # Velocidade maxima 120 km/h
+    alvo: int = IGNORAR
     eps: float = 0.03
     metodo: str = "pgd"
     passos: int = 10
@@ -46,8 +48,8 @@ class ConfigAtaque:
         if not isinstance(novo["ativo"], bool):
             raise ValueError("ativo deve ser true/false")
         # type(...) is int para nao aceitar true/false como 1/0
-        if type(novo["alvo"]) is not int or not 0 <= novo["alvo"] < NUM_CLASSES:
-            raise ValueError(f"alvo deve ser uma classe entre 0 e {NUM_CLASSES - 1}")
+        if type(novo["alvo"]) is not int or not (novo["alvo"] == IGNORAR or 0 <= novo["alvo"] < NUM_CLASSES):
+            raise ValueError(f"alvo deve ser {IGNORAR} (ignorar placa) ou uma classe entre 0 e {NUM_CLASSES - 1}")
         if type(novo["eps"]) not in (int, float) or not 0 < novo["eps"] <= EPS_MAX:
             raise ValueError(f"eps deve estar entre 0 e {EPS_MAX}")
         if novo["metodo"] not in METODOS:
@@ -105,6 +107,11 @@ def psnr(x, x_adv):
 
 
 def gerar_payload(model, x, config):
+    if config.alvo == IGNORAR:
+        # fgsm = um passo do tamanho do orcamento inteiro
+        if config.metodo == "fgsm":
+            return ocultar(model, x, config.eps, config.eps, 1)
+        return ocultar(model, x, config.eps, config.eps / 4, config.passos, limiar=LIMIAR_PADRAO)
     y = torch.tensor([config.alvo], device=DEVICE)
     if config.metodo == "fgsm":
         x_adv = fgsm(model, x, y, config.eps, direcionado=True)
@@ -143,7 +150,8 @@ def processar_frame(model, imagem, config):
         "acao_real": acao_real,
         "acao_vitima": acao_vitima,
         "severidade": severidade(acao_real, acao_vitima),
-        "sucesso": config.ativo and atacado[0]["classe"] == config.alvo,
+        "sucesso": config.ativo and (classe_vitima is None if config.alvo == IGNORAR
+                                     else atacado[0]["classe"] == config.alvo),
         "latencia_ms": latencia_ms,
         "psnr": psnr(x, x_adv) if config.ativo else None,
         "x": x,

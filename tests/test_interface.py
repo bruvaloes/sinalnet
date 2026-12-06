@@ -9,7 +9,9 @@ from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
 from interface.acoes import acao_do_veiculo, severidade
-from interface.motor import ConfigAtaque, abrir_imagem, processar_frame
+import os
+
+from interface.motor import IGNORAR, ConfigAtaque, abrir_imagem, processar_frame
 from interface.servidor import criar_app
 from sinalnet.model import SinalNet
 from sinalnet.predict import DEVICE, carregar_modelo
@@ -67,7 +69,7 @@ def test_severidade():
 
 def test_config_rejeita_valores_invalidos_sem_mudar_nada():
     config = ConfigAtaque()
-    for dados in ({"alvo": 43}, {"alvo": True}, {"eps": 0}, {"eps": 0.5}, {"metodo": "cw"},
+    for dados in ({"alvo": 43}, {"alvo": -2}, {"alvo": True}, {"eps": 0}, {"eps": 0.5}, {"metodo": "cw"},
                   {"passos": 0}, {"modelo": "outro"}, {"ativo": "sim"}, {"campo": 1}):
         with pytest.raises(ValueError):
             config.atualizar({"ativo": True, **dados}, {"normal"})
@@ -78,6 +80,8 @@ def test_config_aceita_valores_validos():
     config = ConfigAtaque()
     config.atualizar({"ativo": True, "alvo": 14, "eps": 0.05, "metodo": "fgsm", "modelo": "robusto"}, {"normal", "robusto"})
     assert (config.ativo, config.alvo, config.eps, config.metodo, config.modelo) == (True, 14, 0.05, "fgsm", "robusto")
+    config.atualizar({"alvo": IGNORAR}, {"normal", "robusto"})
+    assert config.alvo == IGNORAR
 
 
 def test_abrir_imagem_rejeita_entradas_invalidas():
@@ -95,9 +99,10 @@ def test_processar_frame_sem_ataque_nao_altera_imagem(modelo):
     assert r["severidade"] == "nenhuma" and r["psnr"] is None and not r["sucesso"]
 
 
+@pytest.mark.parametrize("alvo", [8, IGNORAR])
 @pytest.mark.parametrize("metodo", ["pgd", "fgsm"])
-def test_processar_frame_respeita_orcamento_eps(modelo, metodo):
-    config = ConfigAtaque(ativo=True, alvo=8, eps=0.03, metodo=metodo, passos=5)
+def test_processar_frame_respeita_orcamento_eps(modelo, metodo, alvo):
+    config = ConfigAtaque(ativo=True, alvo=alvo, eps=0.03, metodo=metodo, passos=5)
     r = processar_frame(modelo, _imagem_aleatoria(), config)
     assert (r["x_adv"] - r["x"]).abs().max() <= 0.03 + 1e-6
     assert r["x_adv"].min() >= 0 and r["x_adv"].max() <= 1
@@ -109,6 +114,20 @@ def test_ataque_direcionado_forte_atinge_o_alvo(modelo_treinado):
     config = ConfigAtaque(ativo=True, alvo=8, eps=0.1, passos=40)
     r = processar_frame(modelo_treinado, _imagem_aleatoria(), config)
     assert r["atacado"][0]["classe"] == 8 and r["sucesso"]
+
+
+PLACA_PARE = "data/gtsrb/GTSRB/Final_Test/Images/08965.ppm"
+
+
+def test_ignorar_placa_faz_o_pare_sumir(modelo_treinado):
+    if not os.path.exists(PLACA_PARE):
+        pytest.skip("imagens de teste do GTSRB nao encontradas")
+    config = ConfigAtaque(ativo=True, alvo=IGNORAR, eps=0.06, passos=40)
+    r = processar_frame(modelo_treinado, Image.open(PLACA_PARE), config)
+    assert r["classe_real"] == 14  # Pare
+    assert r["classe_vitima"] is None and r["sucesso"]
+    assert r["acao_vitima"]["texto"] == "Nenhuma placa reconhecida"
+    assert r["severidade"] == "crítica"
 
 
 def test_console_exige_token(modelo):
