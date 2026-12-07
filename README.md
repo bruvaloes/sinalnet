@@ -68,6 +68,8 @@ python -m ataques.attack placa.jpg --metodo pgd --direcionado --classe 14 --eps 
 
 Without `--classe`, the attack is untargeted: it uses the model's own prediction as the target to move away from. With `--direcionado --classe N`, the attack forces the model to specifically predict class `N`.
 
+`attack.py` also has `ocultar`, a PGD variant that, instead of swapping the sign for another one, spreads the confidence across all classes until none of them passes the 50% recognition threshold: the system then sees no sign at all. On the test set, with eps=0.03, 49 of 60 Stop signs stopped being recognized. The live demo uses it in its "ignore sign" mode.
+
 ## Results
 
 With 10 epochs, the model reached **97.69%** accuracy on the 12,630 test images. On the GPU, each epoch took about 38 seconds (the first two take longer, while MIOpen picks its kernels), and the whole training run took around 9 minutes. We'd trained on CPU before, where each epoch took about 2 minutes and the result was similar, 97.29%. The network has 1.48 million parameters and the weights file is about 6 MB.
@@ -95,7 +97,7 @@ Since the model always answers with one of the 43 classes, even when the image i
 `interface/` turns the [digital surface](SECURITY.md#1-digital-surface--someone-in-the-images-path) from SECURITY.md into a live demo with two devices:
 
 - **Victim (phone)**: a "driver assistant" page that opens the camera, sends what is inside the guide square to the classifier, and shows only the recognized sign and the vehicle's action (brake, adjust speed), with a speedometer. It shows no sign of being attacked.
-- **Attacker console (computer)**: sees the victim's camera live (it sits between the camera and the classifier), picks the **target classification**, the budget (eps), the method (targeted PGD or FGSM) and whether the victim runs the normal or the robust model (the mitigation), and turns the noise injection on and off. It shows the 48×48 frame before and after the injection, the amplified noise, what the victim is seeing, the impact of the wrong decision, and attack metrics: stealth (PSNR), success rate over the last 30 attacked frames, and payload latency. "Reveal" makes the victim's screen show it was attacked; "Capture evidence" saves a PNG with the frames and numbers for the report.
+- **Attacker console (computer)**: sees the victim's camera live (it sits between the camera and the classifier), picks the target: **ignore the sign** (the default; the victim recognizes no sign at all, so it drives past a Stop) or a **target classification** the victim should see. It also sets the budget (eps), the method (PGD or FGSM) and whether the victim runs the normal or the robust model (the mitigation), and turns the noise injection on and off. It shows the 48×48 frame before and after the injection, the amplified noise, what the victim is seeing, the impact of the wrong decision, and attack metrics: stealth (PSNR), success rate over the last 30 attacked frames, and payload latency. "Reveal" makes the victim's screen show it was attacked; "Capture evidence" saves a PNG with the frames and numbers for the report.
 
 ```bash
 python -m interface.servidor
@@ -110,7 +112,7 @@ python -m interface.servidor --cert 192.168.0.10.pem --key 192.168.0.10-key.pem
 
 (the phone has to trust mkcert's root CA; alternatively, expose the port through an HTTPS tunnel such as `cloudflared tunnel --url http://localhost:8000`, at the cost of more latency). The phone and the computer should be on the same Wi-Fi for the video to stay smooth.
 
-Things we noticed when testing it with a GTSRB Stop sign as the camera input: with the "balanced" profile (eps=0.03, 10 PGD steps) the normal model already stops seeing "Stop" (it read a 30 km/h limit instead), but doesn't reach the 120 km/h target; with the "aggressive" profile (eps=0.06) it reaches the target on every frame, at ~50 ms per frame on MPS. Switching the victim to the robust model makes the same aggressive attack fail and the vehicle brakes again.
+Things we noticed when testing it with a GTSRB Stop sign as the camera input: in "ignore sign" mode, the "balanced" profile (eps=0.03, 10 PGD steps) already hides the Stop on every frame, and the victim keeps driving at 50 km/h instead of braking, at ~40–60 ms per frame on MPS. With a phone camera pointed at a printed sign the input changes every frame, so for the recording we used the maximum budget (eps=0.1, 50 steps). With a class as the target, the "balanced" profile doesn't reach the 120 km/h target, but the "aggressive" one (eps=0.06) reaches it on every frame; switching the victim to the robust model makes that attack fail and the vehicle brakes again.
 
 The camera feed goes through the server and is shown on the attacker console: use the demo only with people who know they are taking part.
 
@@ -140,7 +142,7 @@ Besides these, `preparar_imagem` turns the image into a `[1, 3, 48, 48]` tensor,
   - `augmentacao.py`: extra augmentation transforms used in training
   - `predict.py`: inference functions for images and video, plus the command line
 - `ataques/`: adversarial attack scripts against the model
-  - `attack.py`: FGSM and PGD (requires access to the weights)
+  - `attack.py`: FGSM, PGD, and `ocultar` (makes the sign disappear); requires access to the weights
   - `patch_attack.py`: physical patch robust to angle/scale/brightness (EoT)
   - `blackbox_attack.py`: query-based attack, no gradient needed (SimBA)
 - `analise/`: quantitative evaluation of the attacks and defenses
@@ -155,4 +157,5 @@ Besides these, `preparar_imagem` turns the image into a `[1, 3, 48, 48]` tensor,
   - `static/vitima.html`, `static/console.html`: the victim (phone) and attacker (computer) pages
 - `tests/`: automated tests (pytest) for `sinalnet/model.py`, `sinalnet/predict.py`, and `interface/`
 - `sinalnet.pt`: trained weights
+- `apresentacao/`: the course presentation (Beamer source and compiled PDF) and `juntar_videos.sh`, which puts the victim and attacker recordings side by side; the figures and videos are not versioned
 - `SECURITY.md`: risk analysis, threat scenario, and MITRE ATLAS mapping
