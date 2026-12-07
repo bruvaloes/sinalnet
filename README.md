@@ -90,6 +90,30 @@ The model classifies the whole image and doesn't look for where the sign is, so 
 
 Since the model always answers with one of the 43 classes, even when the image isn't a GTSRB sign at all, `--limiar` (default 0.5) marks it as "unknown" whenever the maximum confidence falls below that threshold.
 
+## Live attack demo (attacker console + victim phone)
+
+`interface/` turns the [digital surface](SECURITY.md#1-digital-surface--someone-in-the-images-path) from SECURITY.md into a live demo with two devices:
+
+- **Victim (phone)**: a "driver assistant" page that opens the camera, sends what is inside the guide square to the classifier, and shows only the recognized sign and the vehicle's action (brake, adjust speed), with a speedometer. It shows no sign of being attacked.
+- **Attacker console (computer)**: sees the victim's camera live (it sits between the camera and the classifier), picks the **target classification**, the budget (eps), the method (targeted PGD or FGSM) and whether the victim runs the normal or the robust model (the mitigation), and turns the noise injection on and off. It shows the 48×48 frame before and after the injection, the amplified noise, what the victim is seeing, the impact of the wrong decision, and attack metrics: stealth (PSNR), success rate over the last 30 attacked frames, and payload latency. "Reveal" makes the victim's screen show it was attacked; "Capture evidence" saves a PNG with the frames and numbers for the report.
+
+```bash
+python -m interface.servidor
+```
+
+The server prints two addresses: the victim's (open it on the phone) and the console's, which carries a random access token (`--token` sets a fixed one). On the same machine, `http://localhost:8000/vitima` already works, but **a phone only allows camera access over HTTPS**, so for the real demo run the server with a certificate, e.g. one made with [mkcert](https://github.com/FiloSottile/mkcert) for the computer's local IP:
+
+```bash
+mkcert 192.168.0.10            # use the IP the server prints
+python -m interface.servidor --cert 192.168.0.10.pem --key 192.168.0.10-key.pem
+```
+
+(the phone has to trust mkcert's root CA; alternatively, expose the port through an HTTPS tunnel such as `cloudflared tunnel --url http://localhost:8000`, at the cost of more latency). The phone and the computer should be on the same Wi-Fi for the video to stay smooth.
+
+Things we noticed when testing it with a GTSRB Stop sign as the camera input: with the "balanced" profile (eps=0.03, 10 PGD steps) the normal model already stops seeing "Stop" (it read a 30 km/h limit instead), but doesn't reach the 120 km/h target; with the "aggressive" profile (eps=0.06) it reaches the target on every frame, at ~50 ms per frame on MPS. Switching the victim to the robust model makes the same aggressive attack fail and the vehicle brakes again.
+
+The camera feed goes through the server and is shown on the attacker console: use the demo only with people who know they are taking part.
+
 ## Using it from an interface
 
 ```python
@@ -124,6 +148,11 @@ Besides these, `preparar_imagem` turns the image into a `[1, 3, 48, 48]` tensor,
   - `transferencia.py`: tests whether adversarial examples from one model fool the other
   - `avaliar_defesas.py`: tests whether adversarial training (trained only against PGD) also reduces the physical patch and the black-box attack
   - `deteccao.py`: an attempt (unsuccessful, and documented as such) to detect adversarial input
-- `tests/`: automated tests (pytest) for `sinalnet/model.py` and `sinalnet/predict.py`
+- `interface/`: live attack demo with two devices
+  - `servidor.py`: FastAPI + WebSocket server that sits between the victim's camera and the classifier
+  - `motor.py`: applies the attack configured by the console to each frame and measures the result
+  - `acoes.py`: maps each sign to the vehicle's action and rates how severe a wrong decision is
+  - `static/vitima.html`, `static/console.html`: the victim (phone) and attacker (computer) pages
+- `tests/`: automated tests (pytest) for `sinalnet/model.py`, `sinalnet/predict.py`, and `interface/`
 - `sinalnet.pt`: trained weights
 - `SECURITY.md`: risk analysis, threat scenario, and MITRE ATLAS mapping

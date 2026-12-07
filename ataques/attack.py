@@ -25,18 +25,54 @@ def fgsm(model, x, y, eps, direcionado=False):
     return (x + sinal * eps * x.grad.sign()).clamp(0, 1).detach()
 
 
-def pgd(model, x, y, eps, alpha, passos, direcionado=False):
+def pgd(model, x, y, eps, alpha, passos, direcionado=False, parar_ao_atingir_alvo=False):
+    # parar_ao_atingir_alvo: congela cada amostra assim que ela atinge o alvo, em vez de
+    # sempre empurrar o pixel para a borda da bola eps. So faz sentido pro ataque ao vivo
+    # (reduz o ruido visivel); no treino adversarial e na avaliacao de robustez queremos
+    # sempre o pior caso em "passos" iteracoes, entao o padrao fica desligado.
     x_orig = x.clone().detach()
     x_adv = x_orig.clone()
     sinal = -1 if direcionado else 1
+    ativos = torch.ones(x.shape[0], dtype=torch.bool, device=x.device)
     for _ in range(passos):
+        if parar_ao_atingir_alvo and not ativos.any():
+            break
         x_adv.requires_grad_(True)
         logits = model(x_adv)
-        perda = F.cross_entropy(logits, y)
+        perda = F.cross_entropy(logits[ativos], y[ativos]) if parar_ao_atingir_alvo else F.cross_entropy(logits, y)
         grad = torch.autograd.grad(perda, x_adv)[0]
         x_adv = (x_adv + sinal * alpha * grad.sign()).detach()
         # projeta de volta na bola eps em torno da imagem original
         x_adv = torch.max(torch.min(x_adv, x_orig + eps), x_orig - eps).clamp(0, 1)
+        if parar_ao_atingir_alvo:
+            with torch.no_grad():
+                preds = model(x_adv).argmax(dim=1)
+                concluido = (preds == y) if direcionado else (preds != y)
+                ativos = ativos & ~concluido
+    return x_adv
+
+
+def ocultar(model, x, eps, alpha, passos, limiar=None):
+    # em vez de trocar a placa por outra, espalha a confianca entre todas as classes
+    # (aproxima a saida da distribuicao uniforme) ate nenhuma passar do limiar de
+    # reconhecimento: para o sistema e como se nao houvesse placa nenhuma.
+    # limiar=None roda todos os passos; com limiar, cada amostra para quando some.
+    x_orig = x.clone().detach()
+    x_adv = x_orig.clone()
+    ativos = torch.ones(x.shape[0], dtype=torch.bool, device=x.device)
+    for _ in range(passos):
+        if limiar is not None and not ativos.any():
+            break
+        x_adv.requires_grad_(True)
+        log_probs = F.log_softmax(model(x_adv), dim=1)
+        perda = -log_probs[ativos].mean()  # entropia cruzada contra a uniforme
+        grad = torch.autograd.grad(perda, x_adv)[0]
+        x_adv = (x_adv - alpha * grad.sign()).detach()
+        x_adv = torch.max(torch.min(x_adv, x_orig + eps), x_orig - eps).clamp(0, 1)
+        if limiar is not None:
+            with torch.no_grad():
+                sumiu = F.softmax(model(x_adv), dim=1).max(dim=1).values < limiar
+                ativos = ativos & ~sumiu
     return x_adv
 
 
